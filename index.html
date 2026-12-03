@@ -76,6 +76,8 @@ section{padding:36px 0 0}
 .hov-help{font-size:var(--fs-xs);color:var(--muted);margin:0 0 2px}
 .hov-note{font-size:var(--fs-xs);color:var(--ink);font-weight:700;min-height:1.6em;margin:0 0 6px}
 .sm-y{display:flex;flex-direction:column;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);text-align:right;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sm-y.is-idx{position:relative;display:block;min-width:3ch}
+.sm-y.is-idx span{position:absolute;right:0;transform:translateY(-50%)}
 .sm-plot svg{display:block;flex:1;min-width:0;width:100%;height:auto}
 .sm-x{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin-top:2px}
 .gl{stroke:var(--line);stroke-width:1}
@@ -349,9 +351,10 @@ function draw(){
   const box = document.getElementById('chart');
   box.innerHTML = POP.districts.map((d, k) => {
     const [lo, hi] = range(ser[k]);
-    const yl = idx ? [String(hi), String(lo)] : [fmt(hi), fmt(lo)];
+    /* 指数：100 の線と下の端の目盛りだけに字を付ける（上の端の字は付けない）。人数：上と下の端 */
+    const yl = idx ? ['100', String(lo)] : [fmt(hi), fmt(lo)];
     return '<figure class="sm"><figcaption><span class="sm-name">' + d.name + '</span><span class="sm-val" data-k="' + k + '">' + capText(k) + '</span></figcaption>'
-      + '<div class="sm-plot"><div class="sm-y" aria-hidden="true"><span>' + yl[0] + '</span><span>' + yl[1] + '</span></div><svg role="img" tabindex="0" data-k="' + k + '" data-lo="' + lo + '" data-hi="' + hi + '"></svg></div>'
+      + '<div class="sm-plot"><div class="sm-y' + (idx ? ' is-idx' : '') + '" aria-hidden="true"><span>' + yl[0] + '</span><span>' + yl[1] + '</span></div><svg role="img" tabindex="0" data-k="' + k + '" data-lo="' + lo + '" data-hi="' + hi + '"></svg></div>'
       + '<div class="sm-x" aria-hidden="true"><span class="yy"><span class="f">' + jpS(0) + '</span><span class="s">' + jpS(0).replace('令和', '') + '</span></span><span class="yy"><span class="f">' + jpS(M.length - 1) + '</span><span class="s">' + jpS(M.length - 1).replace('令和', '') + '</span></span></div></figure>';
   }).join('');
   box.querySelectorAll('svg').forEach(svg => {
@@ -360,7 +363,12 @@ function draw(){
     const P = 6;
     const x = i => P + (W - 2 * P) * i / (M.length - 1);
     const y = v => P + (H - 2 * P) * (1 - (v - lo) / (hi - lo));
-    let s = '<line class="gl" x1="0" x2="' + W + '" y1="' + P + '" y2="' + P + '"/><line class="gl" x1="0" x2="' + W + '" y1="' + (H - P) + '" y2="' + (H - P) + '"/>';
+    const yTop = idx ? y(100) : P;
+    let s = '<line class="gl" x1="0" x2="' + W + '" y1="' + yTop.toFixed(1) + '" y2="' + yTop.toFixed(1) + '"/><line class="gl" x1="0" x2="' + W + '" y1="' + (H - P) + '" y2="' + (H - P) + '"/>';
+    if (idx) {
+      const lab = svg.parentNode.querySelectorAll('.sm-y span');
+      lab[0].style.top = yTop.toFixed(1) + 'px'; lab[1].style.top = (H - P) + 'px';
+    }
     if (idx) {
       const t = path(tot, x, y);
       s += '<path class="ln" d="' + t.d + t.gap + '" stroke="var(--portal-cat5)" stroke-width="1.5" stroke-dasharray="1.5 3.5"/>';
@@ -383,7 +391,7 @@ function draw(){
   document.getElementById('key').innerHTML = keyLine('<line x1="1" x2="27" y1="5" y2="5" stroke="var(--portal-ai)" stroke-width="2"/><circle cx="14" cy="5" r="2.5" fill="var(--portal-ai)"/>', '地区')
     + (idx ? keyLine('<line x1="1" x2="27" y1="5" y2="5" stroke="var(--portal-cat5)" stroke-width="1.5" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>', '町全体（' + jp(last) + ' 指数 ' + tot[last].toFixed(1) + '）') : '');
   document.getElementById('chartNote').textContent = ''
-    + (idx ? '指数＝各月末の人口 ÷ ' + jp(first) + 'の人口 × 100（小数1桁に四捨五入）。目盛りは全グラフで同じ（' + shared[0] + '〜' + shared[1] + '）。灰色の点線は町全体（7地区の合計）の指数。'
+    + (idx ? '指数＝各月末の人口 ÷ ' + jp(first) + 'の人口 × 100（小数1桁に四捨五入）。縦の範囲は全グラフで同じ（' + shared[0] + '〜' + shared[1] + '）で、横の線は 100 と ' + shared[0] + '。灰色の点線は町全体（7地区の合計）の指数。'
            : '目盛りは地区ごと（各グラフの左の数字が目盛りの範囲）。町全体の系列は指数のときだけ重ねています。')
     + (miss.length ? '点線の区間は、間の月の値がありません（' + missText + '）' : '');
 }
