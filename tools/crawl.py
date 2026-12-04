@@ -11,7 +11,9 @@
      sources/<年月>.pdf に保存し、台帳と data/population.json に足す（null の月は値で置き換え、
      missing から消す）。一致しなければ取り込まずに要確認とする。
   4. 足した月より前で、まだ months に無い月は null とし、missing に理由を書く。
-  5. tools/build_data.py を実行する。検算が合わなければ、変更を元に戻して止まる。
+  5. 取り込んだ月を書いた行（「令和N年M月末の人口を追加しました。」、date は空）を updates.tsv の
+     先頭に足す（hino-portal DESIGN.md 2.6）。同じ文の行がすでにあれば足さない。
+  6. tools/build_data.py を実行する。検算が合わなければ、変更を元に戻して止まる。
 
 終了コード: 0 = 正常（変更の有無によらない）、
             2 = 巡回の失敗（ページや PDF の作りが変わった、取得できない、検算が合わない）。
@@ -29,6 +31,7 @@ JST = datetime.timezone(datetime.timedelta(hours=9))
 RE_ASOF = re.compile(r'令和\s*(\d+|元)\s*年\s*(\d+)\s*月末現在')
 RE_FILE = re.compile(r'/R(\d+)\.(\d+)\.pdf$')
 NUM = r'([\d,]+)'
+UPDATES_HEAD = 'date\ttext\turl'
 
 
 class Failure(Exception):
@@ -118,6 +121,24 @@ def extract(data, names, url):
     return to_month(*m.groups()), {k: rows[k][0] for k in names + ['total']}
 
 
+def update_text(months):
+    """updates.tsv に足す行の文。月は古い順に「と」でつなぐ。時点の書き方は画面と同じ「令和N年M月末」。"""
+    return 'と'.join(f'{wareki(m)}末' for m in sorted(months)) + 'の人口を追加しました。'
+
+
+def add_update_row(text, months):
+    """updates.tsv（見出し行 date<TAB>text<TAB>url）の見出し行のすぐ下に、date が空の行を足した字を返す。
+    同じ text の行がすでにあれば None を返す（足さない）。"""
+    lines = text.split('\n')
+    if lines[0].rstrip('\r') != UPDATES_HEAD:
+        raise Failure(f'updates.tsv の1行目が見出し行「{UPDATES_HEAD}」ではない')
+    row = update_text(months)
+    if any(ln.rstrip('\r').split('\t')[1:2] == [row] for ln in lines[1:]):
+        return None
+    lines.insert(1, f'\t{row}\t')
+    return '\n'.join(lines)
+
+
 def set_month(pop, month, vals):
     """month の値を vals（{地区名・'total': [世帯数, 男, 女, 計]}、None なら null）にする。"""
     if month in pop['months']:
@@ -139,12 +160,14 @@ def crawl():
     today = datetime.datetime.now(JST).date().isoformat()
     pop_path, src_path = ROOT / 'data/population.json', ROOT / 'data/sources.tsv'
     pop_text, src_text = pop_path.read_text(encoding='utf-8'), src_path.read_text(encoding='utf-8')
+    upd_path = ROOT / 'updates.tsv'
+    upd_text = upd_path.read_text(encoding='utf-8') if upd_path.exists() else UPDATES_HEAD + '\n'
     pop = json.loads(pop_text)
     ledger = list(csv.DictReader(src_text.splitlines(), delimiter='\t'))
     by_month = {r['month']: r for r in ledger}
     names = [d['name'] for d in pop['districts']]
     rep = {'checked': today, 'page': PAGE, 'added': [], 'nulls': [], 'review': [], 'log': [],
-           'build': '', 'changed': False}
+           'build': '', 'changed': False, 'update_row': ''}
 
     def log(s):
         rep['log'].append(s)
@@ -260,6 +283,13 @@ def crawl():
             w = csv.DictWriter(fh, fieldnames=FIELDS, delimiter='\t', lineterminator='\n')
             w.writeheader()
             w.writerows(ledger)
+        new_upd = add_update_row(upd_text, adds)
+        if new_upd is None:
+            log(f'updates.tsv：「{update_text(adds)}」の行はすでにあるので足さない')
+        else:
+            with open(upd_path, 'w', encoding='utf-8', newline='') as fh:
+                fh.write(new_upd)
+            rep['update_row'] = update_text(adds)
         res = subprocess.run([sys.executable, str(ROOT / 'tools/build_data.py')],
                              capture_output=True, text=True)
         rep['build'] = (res.stdout + res.stderr).strip()
@@ -269,6 +299,8 @@ def crawl():
     except BaseException:
         pop_path.write_text(pop_text, encoding='utf-8')
         src_path.write_text(src_text, encoding='utf-8')
+        with open(upd_path, 'w', encoding='utf-8', newline='') as fh:
+            fh.write(upd_text)
         for p in written:
             p.unlink()
         print('変更を元に戻しました。')
@@ -300,6 +332,10 @@ def render(rep):
         out.append('')
     if rep['nulls']:
         out += ['## null にした月', ''] + [f'- {n["month"]}：{n["reason"]}' for n in rep['nulls']] + ['']
+    if rep['added']:
+        out += ['## 更新情報の行（updates.tsv）', '']
+        out += [f'- 足した行：{rep["update_row"]}（date は空。hino-portal が集めた日を入れる）' if rep['update_row']
+                else '- 同じ文の行がすでにあるので足していない', '']
     if rep['build']:
         out += ['## 検算の結果（tools/build_data.py）', '', '```', rep['build'], '```', '']
     new = [r for r in rep['review'] if not r['known']]

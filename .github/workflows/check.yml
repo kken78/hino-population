@@ -3,6 +3,7 @@
 # 作り直した data.js がコミットされたものと一致するかを確かめる。
 # あわせて、index.html の共通の部品が hino-portal の正本（shared/）と同じかと、
 # 文字の大きさ（静的検査と、幅 360px と 1024px での実寸）を確かめる。
+# 道具の試験（tools/test_*.py）と、更新情報の行（updates.tsv）の形（hino-portal の tools/updates.py --lint）も確かめる。
 name: check
 
 on:
@@ -23,6 +24,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: 道具の試験（tools/test_*.py）
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
+
       - name: 検算と data.js の作り直し(build_data.py)
         run: python3 tools/build_data.py
 
@@ -38,6 +42,10 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/kken78/hino-portal.git /tmp/hino-portal
           python3 /tmp/hino-portal/shared/check.py --fonts --hyoki index.html
+
+      # 更新情報の行の書き方は hino-portal DESIGN.md 2.6
+      - name: 更新情報の行（updates.tsv）の形（hino-portal の tools/updates.py --lint）
+        run: python3 /tmp/hino-portal/tools/updates.py --lint updates.tsv
 
       - uses: actions/setup-node@v7
         with:
