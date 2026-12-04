@@ -21,6 +21,8 @@ https://kken78.github.io/hino-population/
 | `tools/build_data.py` | 検算して `data.js` を作る（標準ライブラリのみ） |
 | `tools/crawl.py` | 町のページを巡回し、新しい月を取り込む（標準ライブラリと pdfplumber） |
 | `tools/requirements.txt` | `tools/crawl.py` が使う pdfplumber のバージョン |
+| `tools/test_crawl.py` | `tools/crawl.py` の試験（町のサイトには取りに行かない） |
+| `updates.tsv` | ポータルのトップの「更新情報」に出す行（hino-portal DESIGN.md 2.6） |
 | `.github/workflows/update-data.yml` | 毎月5日・20日に `tools/crawl.py` を実行し、PR か Issue を作る |
 | `.github/workflows/keepalive.yml` | 定期実行が止まらないようにする（毎月1日） |
 | `.github/workflows/check.yml` | PR と main への push のたびに検算し、`data.js` がコミットされたものと一致するかと、共通の部品が hino-portal の正本と同じかを確かめる |
@@ -50,7 +52,8 @@ GitHub Actions（`.github/workflows/update-data.yml`）が、毎月5日と20日�
    - PDF の中の表記の月（人口情報 令和N年M月末現在）
 4. 取り込む月は、PDF を `sources/<年月>.pdf` に保存し、`data/sources.tsv` に1行足し、PDF の7地区の「地区合計」欄と最下段の「合計」欄の値（世帯数・男・女・計）を `data/population.json` に足す。値が `null` だった月は値で置き換え、`missing` から消す。
 5. 取り込んだ月より前で、まだ `months` に無い月（町のページに載らなかった月）は `null` とし、`missing` に「○年○月○日の巡回の時点で、町のページに掲載がなかった」と書く。`null` の月は以後の巡回でも毎回ページを確かめ、正しい PDF が載れば4のとおり取り込む。
-6. `tools/build_data.py` を実行する。検算が合わなければ、変更を元に戻して終了コード 2 で止まる。
+6. 取り込んだ月を書いた行（「令和8年11月末の人口を追加しました。」の形。複数の月は古い順に「と」でつなぐ。date は空）を `updates.tsv` の先頭に足す。同じ文の行がすでにあれば足さない。
+7. `tools/build_data.py` を実行する。検算が合わなければ、変更を元に戻して終了コード 2 で止まる。
 
 ページの作りが変わって見出しやリンクが読めないとき、PDF から地区合計と合計の8行を1行ずつ取り出せないとき、取得できないときも、終了コード 2 で止まる。
 
@@ -83,7 +86,7 @@ python3 -m pip install -r tools/requirements.txt
 python3 tools/crawl.py
 ```
 
-新しい月が無ければ「変更なし」と出て終わる。
+新しい月が無ければ「変更なし」と出て終わる。道具の試験は `python3 -m unittest discover -s tools -p 'test_*.py'`（CI でも行う）。
 
 ## 毎月の更新
 
@@ -96,6 +99,7 @@ python3 tools/crawl.py
    - 7地区の合計 ＝ 町全体の合計（世帯数・男・女・計）
    - 値のある月がすべて `data/sources.tsv` に載っている
    - `data/sources.tsv` の各月の PDF が `sources/<年月>.pdf` にあり、バイト数と sha256 が台帳と一致する
+4. `updates.tsv` の先頭（見出し行のすぐ下）に、date を空にして「令和8年11月末の人口を追加しました。」の形の行を足す（hino-portal DESIGN.md 2.6）。
 
 値を確認できない月は、配列に `null` を入れ、`missing` に理由を書く（画面では点線でつなぎ、理由を表示する）。
 
