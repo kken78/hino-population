@@ -1,6 +1,7 @@
 # 毎月5日と20日の 7:00 JST に、町の「日野町人口情報の詳細」のページを巡回する（tools/crawl.py）。
 # 新しい月の PDF を取り込み、検算（tools/build_data.py）が合えば、
 # update/population-<年月> ブランチに commit して PR を作る（同じブランチの PR が開いていれば本文を更新する）。
+# 取り込んだ月を書いた更新情報の行（date は空）は、crawl.py が updates.tsv の先頭に足す（hino-portal DESIGN.md 2.6）。
 # PR は人が PDF と見比べてからマージする。自動ではマージしない。
 # 取り込むものが無く、新しい要確認の事項（差し替え・リンクの変更・月の不一致）だけがあれば Issue を作る。
 # 巡回に失敗したら（ページや PDF の作りが変わった、取得できない、検算が合わない）、ジョブを失敗させ、Issue を作る。
@@ -62,7 +63,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add data data.js sources
+          git add data data.js sources updates.tsv
           git commit -m "$TITLE" -m "${ADDED}（.github/workflows/update-data.yml による巡回）"
           git push --force origin "$BRANCH"
           {
@@ -73,6 +74,7 @@ jobs:
             echo "## マージの前に人が確かめること"
             echo "- [ ] 「足した月」の表の値を、\`sources/<年月>.pdf\` の各地区の「地区合計」欄と最下段の「合計」欄と見比べる"
             echo "- [ ] PDF の上の「人口情報 令和○年○月末現在」が、足した月と一致している"
+            echo "- [ ] 「更新情報の行」の文の月が、足した月と一致している"
             echo "- [ ] 「null にした月」があれば、町のページで本当に掲載が無いかを確かめ、README の「未確認の月」に書く"
             echo "- [ ] 「要確認の事項」があれば、README の「自動更新の仕組み」の手順で扱う"
             echo
